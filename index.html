@@ -4,9 +4,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+
   <title>Microfone - Controle Financeiro</title>
+
   <style>
-    * { box-sizing: border-box; }
+    * {
+      box-sizing: border-box;
+    }
 
     body {
       margin: 0;
@@ -30,9 +34,14 @@
       box-shadow: 0 5px 25px rgba(0,0,0,.08);
     }
 
-    h2 { margin-top: 0; }
+    h2 {
+      margin-top: 0;
+    }
 
-    p { line-height: 1.5; color: #59666d; }
+    p {
+      line-height: 1.5;
+      color: #59666d;
+    }
 
     button {
       width: 100%;
@@ -66,101 +75,200 @@
     }
   </style>
 </head>
+
 <body>
+
   <main class="painel">
+
     <h2>Registro de compra por voz</h2>
+
     <p>Clique no botão e fale sua compra.</p>
 
-    <button id="btnIniciar">🎙️ INICIAR MICROFONE</button>
+    <button id="btnIniciar">
+      🎙️ INICIAR MICROFONE
+    </button>
 
-    <div id="status">Aguardando comando.</div>
+    <div id="status">
+      Aguardando comando.
+    </div>
+
     <div id="resultado"></div>
+
   </main>
 
   <script>
+
     const parametros = new URLSearchParams(location.search);
+
     const nonce = parametros.get("nonce");
+    const parentOrigin = parametros.get("parentOrigin");
 
     const statusEl = document.getElementById("status");
     const resultadoEl = document.getElementById("resultado");
     const botao = document.getElementById("btnIniciar");
 
+    const ORIGEM_APLICATIVO =
+      "https://script.google.com";
+
+    const ORIGEM_APLICATIVO_ALTERNATIVA =
+      "https://script.googleusercontent.com";
+
     const SpeechRecognition =
-      window.SpeechRecognition || window.webkitSpeechRecognition;
+      window.SpeechRecognition ||
+      window.webkitSpeechRecognition;
 
     function informar(texto) {
       statusEl.textContent = texto;
     }
 
-    botao.addEventListener("click", function () {
-      if (!nonce) {
-        informar("Não foi possível validar a conexão com o sistema.");
+    function origemValida() {
+
+      return (
+        parentOrigin === ORIGEM_APLICATIVO ||
+        parentOrigin === ORIGEM_APLICATIVO_ALTERNATIVA
+      );
+
+    }
+
+    botao.addEventListener("click", function() {
+
+      if (!nonce || !parentOrigin || !origemValida()) {
+
+        informar(
+          "Não foi possível validar a conexão com o sistema financeiro."
+        );
+
         return;
+
+      }
+
+      if (!window.opener || window.opener.closed) {
+
+        informar(
+          "O sistema financeiro não está aberto. Abra o microfone pelo aplicativo."
+        );
+
+        return;
+
       }
 
       if (!SpeechRecognition) {
-        informar("Seu navegador não oferece reconhecimento de voz. Use o Google Chrome.");
+
+        informar(
+          "Seu navegador não oferece reconhecimento de voz. Use o Google Chrome."
+        );
+
         return;
+
       }
 
       const reconhecimento = new SpeechRecognition();
+
       reconhecimento.lang = "pt-BR";
       reconhecimento.continuous = false;
       reconhecimento.interimResults = false;
       reconhecimento.maxAlternatives = 1;
 
       botao.disabled = true;
+
       informar("Estou ouvindo... fale sua compra.");
 
-      reconhecimento.onresult = function (evento) {
-        const frase = evento.results[0][0].transcript.trim();
+      reconhecimento.onresult = function(evento) {
+
+        const frase =
+          evento.results[0][0].transcript.trim();
 
         if (!frase) {
-          informar("Não consegui identificar a fala. Tente novamente.");
+
+          informar(
+            "Não consegui identificar a fala. Tente novamente."
+          );
+
           botao.disabled = false;
           return;
+
         }
 
-        resultadoEl.textContent = "Você falou: " + frase;
-        informar("Enviando para o sistema...");
+        resultadoEl.textContent =
+          "Você falou: " + frase;
 
-        if (window.opener && !window.opener.closed) {
-          window.opener.postMessage({
-            type: "VOICE_TRANSCRIPT",
-            nonce: nonce,
-            transcript: frase
-          }, "https://script.google.com");
+        informar("Enviando para o sistema financeiro...");
 
-          informar("Comando enviado. Você pode fechar esta janela.");
-        } else {
-          informar("O sistema financeiro não está aberto. Abra o microfone pelo aplicativo.");
+        if (!window.opener || window.opener.closed) {
+
+          informar(
+            "A janela do sistema financeiro foi fechada."
+          );
+
           botao.disabled = false;
+          return;
+
         }
+
+        window.opener.postMessage({
+
+          type: "VOICE_TRANSCRIPT",
+          nonce: nonce,
+          transcript: frase
+
+        }, parentOrigin);
+
+        informar(
+          "Comando enviado! Volte à janela do sistema financeiro."
+        );
+
       };
 
-      reconhecimento.onerror = function (evento) {
+      reconhecimento.onerror = function(evento) {
+
         const mensagens = {
-          "not-allowed": "Permita o acesso ao microfone no navegador.",
-          "no-speech": "Nenhuma fala detectada. Tente novamente.",
-          "audio-capture": "Não foi possível acessar o microfone.",
-          "network": "Falha de conexão. Verifique sua internet."
+
+          "not-allowed":
+            "Permita o acesso ao microfone no navegador.",
+
+          "no-speech":
+            "Nenhuma fala detectada. Tente novamente.",
+
+          "audio-capture":
+            "Não foi possível acessar o microfone.",
+
+          "network":
+            "Falha de conexão. Verifique sua internet."
+
         };
 
-        informar(mensagens[evento.error] || "Erro no reconhecimento: " + evento.error);
+        informar(
+          mensagens[evento.error] ||
+          "Erro no reconhecimento: " + evento.error
+        );
+
         botao.disabled = false;
+
       };
 
-      reconhecimento.onend = function () {
+      reconhecimento.onend = function() {
+
         botao.disabled = false;
+
       };
 
       try {
+
         reconhecimento.start();
+
       } catch (erro) {
-        informar("Não foi possível iniciar. Tente novamente.");
+
+        informar(
+          "Não foi possível iniciar. Tente novamente."
+        );
+
         botao.disabled = false;
+
       }
+
     });
+
   </script>
+
 </body>
 </html>
