@@ -98,6 +98,10 @@
 
   <script>
 
+    /*************************************************
+     * DADOS DA CONEXÃO
+     *************************************************/
+
     const parametros = new URLSearchParams(location.search);
 
     const nonce = parametros.get("nonce");
@@ -107,32 +111,91 @@
     const resultadoEl = document.getElementById("resultado");
     const botao = document.getElementById("btnIniciar");
 
-    const ORIGEM_APLICATIVO =
-      "https://script.google.com";
-
-    const ORIGEM_APLICATIVO_ALTERNATIVA =
-      "https://script.googleusercontent.com";
-
     const SpeechRecognition =
       window.SpeechRecognition ||
       window.webkitSpeechRecognition;
 
-    function informar(texto) {
-      statusEl.textContent = texto;
-    }
+    /*************************************************
+     * VALIDAR A ORIGEM DO APLICATIVO
+     *************************************************/
 
     function origemValida() {
 
+      try {
+
+        if (!parentOrigin) {
+          return false;
+        }
+
+        const origem = new URL(parentOrigin);
+
+        if (origem.protocol !== "https:") {
+          return false;
+        }
+
+        if (origem.username || origem.password) {
+          return false;
+        }
+
+        if (origem.port || origem.pathname !== "/" ||
+            origem.search || origem.hash) {
+          return false;
+        }
+
+        const dominio = origem.hostname;
+
+        const dominioGoogleAppsScript =
+          dominio === "script.google.com";
+
+        const dominioGoogleusercontent =
+          /^[a-z0-9-]+-script\.googleusercontent\.com$/i.test(dominio);
+
+        return (
+          origem.origin === parentOrigin &&
+          (
+            dominioGoogleAppsScript ||
+            dominioGoogleusercontent
+          )
+        );
+
+      } catch (erro) {
+
+        return false;
+
+      }
+
+    }
+
+    /*************************************************
+     * VALIDAR O IDENTIFICADOR DA CONEXÃO
+     *************************************************/
+
+    function nonceValido() {
+
       return (
-        parentOrigin === ORIGEM_APLICATIVO ||
-        parentOrigin === ORIGEM_APLICATIVO_ALTERNATIVA
+        typeof nonce === "string" &&
+        /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(nonce)
       );
 
     }
 
+    /*************************************************
+     * MENSAGENS NA TELA
+     *************************************************/
+
+    function informar(texto) {
+
+      statusEl.textContent = texto;
+
+    }
+
+    /*************************************************
+     * INICIAR RECONHECIMENTO DE VOZ
+     *************************************************/
+
     botao.addEventListener("click", function() {
 
-      if (!nonce || !parentOrigin || !origemValida()) {
+      if (!nonceValido() || !origemValida()) {
 
         informar(
           "Não foi possível validar a conexão com o sistema financeiro."
@@ -173,6 +236,10 @@
 
       informar("Estou ouvindo... fale sua compra.");
 
+      /*************************************************
+       * RESULTADO DA FALA
+       *************************************************/
+
       reconhecimento.onresult = function(evento) {
 
         const frase =
@@ -185,6 +252,7 @@
           );
 
           botao.disabled = false;
+
           return;
 
         }
@@ -201,23 +269,44 @@
           );
 
           botao.disabled = false;
+
           return;
 
         }
 
-        window.opener.postMessage({
+        /*************************************************
+         * ENVIAR TRANSCRIÇÃO AO APLICATIVO
+         *************************************************/
 
-          type: "VOICE_TRANSCRIPT",
-          nonce: nonce,
-          transcript: frase
+        try {
 
-        }, parentOrigin);
+          window.opener.postMessage({
 
-        informar(
-          "Comando enviado! Volte à janela do sistema financeiro."
-        );
+            type: "VOICE_TRANSCRIPT",
+            nonce: nonce,
+            transcript: frase
+
+          }, parentOrigin);
+
+          informar(
+            "Comando enviado! Volte à janela do sistema financeiro."
+          );
+
+        } catch (erro) {
+
+          informar(
+            "Não foi possível enviar o comando ao sistema financeiro."
+          );
+
+          botao.disabled = false;
+
+        }
 
       };
+
+      /*************************************************
+       * TRATAMENTO DE ERROS
+       *************************************************/
 
       reconhecimento.onerror = function(evento) {
 
@@ -246,11 +335,19 @@
 
       };
 
+      /*************************************************
+       * FINALIZAÇÃO DO RECONHECIMENTO
+       *************************************************/
+
       reconhecimento.onend = function() {
 
         botao.disabled = false;
 
       };
+
+      /*************************************************
+       * INICIAR MICROFONE
+       *************************************************/
 
       try {
 
